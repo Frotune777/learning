@@ -498,12 +498,40 @@ class HistoricalSync:
             df = self._incremental_update(symbol, existing)
 
         if df.empty:
-            LOGGER.warning("No data found for %s — marked failed.", symbol)
+            LOGGER.warning("No data found for %s — marked failed/delisted.", symbol)
+            self.ledger.mark_status(symbol, "DELISTED", timeframe=self.timeframe)
+            self._record_failed_symbol(symbol, reason="Delisted or no price data")
             return False
 
         if df is existing:
             LOGGER.info(
                 "No new data for %s yet, marked as synced for cooldown.", symbol
+            )
+            if not existing.empty:
+                last_dt = existing.index.max().date()
+                days_behind = (_last_trading_day() - last_dt).days
+                if days_behind > 60:
+                    LOGGER.info(
+                        "%s has no new trades for %d days. Marking SUSPENDED in ledger.",
+                        symbol,
+                        days_behind,
+                    )
+                    self.ledger.mark_status(symbol, "SUSPENDED", timeframe=self.timeframe)
+                    self._record_failed_symbol(
+                        symbol, reason=f"Suspended/No trades for {days_behind} days"
+                    )
+                    return True
+
+            f_d = existing.index.min().date() if not existing.empty else None
+            l_d = existing.index.max().date() if not existing.empty else None
+            self.ledger.update_symbol(
+                symbol,
+                f_d,
+                l_d,
+                len(existing),
+                status="OK",
+                source=getattr(self.fetcher, "__class__", type(self.fetcher)).__name__.lower(),
+                timeframe=self.timeframe,
             )
             return True
 
@@ -647,6 +675,12 @@ class HistoricalSync:
 
         target_date = _last_trading_day()
         stale_symbols = self.ledger.get_stale_symbols(symbols, target_date=target_date)
+
+        # Filter out failed/quarantined symbols
+        failed_symbols = self._load_failed_symbols()
+        if failed_symbols:
+            stale_symbols = [s for s in stale_symbols if s not in failed_symbols]
+
         already_current = [s for s in symbols if s.strip().upper() not in stale_symbols]
 
         if not stale_symbols:
@@ -680,14 +714,13 @@ class HistoricalSync:
 
         symbols = stale_symbols
 
-
-
         if getattr(self.fetcher, "access_token", "not_fyers") is None:
             self._trip_circuit_breaker(symbols[0])
 
         is_bulk = hasattr(self.fetcher, "fetch_batch") and (
             isinstance(self.fetcher, YFinanceFetcher)
             or "yfinance" in self.fetcher.__class__.__name__.lower()
+            or "tiered" in self.fetcher.__class__.__name__.lower()
         )
 
         if not is_bulk:

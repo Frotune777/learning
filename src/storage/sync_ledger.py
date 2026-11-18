@@ -192,10 +192,12 @@ class SyncLedger:
         symbols: list[str],
         target_date: str | date | None = None,
         timeframe: str = "1d",
+        cooldown_hours: float = 4.0,
     ) -> list[str]:
         """
         Return symbols that have missing or older data than target_date.
         Sub-millisecond filtering using SQLite index.
+        Symbols synced within cooldown_hours or marked DELISTED/SUSPENDED are skipped.
         """
         if not symbols:
             return []
@@ -208,23 +210,55 @@ class SyncLedger:
         else:
             target_str = str(target_date)[:10]
 
+        now_dt = datetime.now(IST)
+        cooldown_cutoff = (
+            (now_dt - timedelta(hours=cooldown_hours)).isoformat()
+            if cooldown_hours > 0
+            else "1970-01-01"
+        )
+
         with self._get_connection() as conn:
             cur = conn.cursor()
-            # Symbols are up to date only if settled (status='OK') on or after target_date
+            # Symbols are skipped from daily queue if:
+            # 1. Settled OK with last_date >= target_date
+            # 2. Already synced/checked within cooldown_hours
+            # 3. Marked DELISTED, SUSPENDED, or INVALID
             placeholders = ",".join(["?"] * len(clean_syms))
             query = f"""
                 SELECT symbol FROM sync_ledger
                 WHERE symbol IN ({placeholders})
                   AND timeframe = ?
-                  AND last_date >= ?
-                  AND status = 'OK'
+                  AND (
+                      (last_date >= ? AND status = 'OK')
+                      OR (last_synced_at >= ? AND status IN ('OK', 'PROVISIONAL', 'NO_NEW_DATA'))
+                      OR status IN ('DELISTED', 'SUSPENDED', 'INVALID')
+                  )
             """
-            cur.execute(query, (*clean_syms, timeframe, target_str))
+            cur.execute(query, (*clean_syms, timeframe, target_str, cooldown_cutoff))
             current_symbols = {row[0] for row in cur.fetchall()}
 
-        # Stale symbols are those missing, older than target_date, or marked 'PROVISIONAL'
+        # Stale symbols are those missing, older than target_date, or needing update
         stale = [s for s in clean_syms if s not in current_symbols]
         return stale
+
+    def mark_status(
+        self,
+        symbol: str,
+        status: str,
+        timeframe: str = "1d",
+    ) -> None:
+        """Update symbol status in ledger (e.g. DELISTED, SUSPENDED, NO_NEW_DATA)."""
+        sym = symbol.strip().upper()
+        now_iso = datetime.now(IST).isoformat()
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE sync_ledger
+                SET status = ?, last_synced_at = ?
+                WHERE symbol = ? AND timeframe = ?;
+                """,
+                (status, now_iso, sym, timeframe),
+            )
 
     def update_symbol(
         self,

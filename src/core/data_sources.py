@@ -166,6 +166,27 @@ class TieredFallbackPriceFetcher(AbstractPriceFetcher):
 
         return pd.DataFrame()
 
+    def fetch_batch(
+        self,
+        symbols: list[str],
+        timeframe: str = "1d",
+        period: str = "1y",
+        from_date: int | None = None,
+        to_date: int | None = None,
+        chunk_size: int = 50,
+        rate_delay: float = 1.0,
+    ) -> pd.DataFrame:
+        """Fetch historical data in true bulk via YFinance bulk endpoint."""
+        return self.yfinance.fetch_batch(
+            symbols=symbols,
+            timeframe=timeframe,
+            period=period,
+            from_date=from_date,
+            to_date=to_date,
+            chunk_size=chunk_size,
+            rate_delay=rate_delay,
+        )
+
 
 
 class DataSourceManager:
