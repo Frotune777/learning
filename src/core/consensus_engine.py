@@ -44,6 +44,24 @@ def get_symbol_sector_map(df: pd.DataFrame | None = None) -> dict[str, str]:
     from src.core.symbol_utils import find_latest_master
 
     if df is None:
+        try:
+            from src.storage.master_model import get_master_model
+            sec_name_to_index = {
+                "Information Technology": "^CNXIT",
+                "Banking & Financial Services": "^NSEBANK",
+                "Automobile & Components": "^CNXAUTO",
+                "Healthcare & Pharma": "^CNXPHARMA",
+                "Metals & Mining": "^CNXMETAL",
+                "Energy & Oil": "^CNXENERGY",
+                "Realty & Infrastructure": "^CNXREALTY",
+                "Media & Entertainment": "^CNXMEDIA",
+            }
+            sec_map = get_master_model().get_sector_map()
+            if sec_map:
+                return {s: sec_name_to_index.get(sec, "^CNXINFRA") for s, sec in sec_map.items()}
+        except Exception as exc:
+            LOGGER.debug("MasterModel sector lookup fallback: %s", exc)
+
         master_path = find_latest_master("data")
         if not master_path or not os.path.exists(master_path):
             return {}

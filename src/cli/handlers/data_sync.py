@@ -874,6 +874,9 @@ def menu_master_symbols(data_dir: str = "data") -> None:
 
     grid.add_row("Total Registered Symbols:", f"{stats['total_symbols']:,}")
     grid.add_row("Actively Traded Instruments:", f"{green(str(stats['active_symbols']))}")
+    grid.add_row("F&O Eligible Equities:", f"{cyan(str(stats.get('fo_eligible_symbols', 0)))}")
+    grid.add_row("Derivative Contracts Stored:", f"{bold(str(stats.get('derivative_contracts', 0)))}")
+    grid.add_row("Multi-Segment Instruments:", f"{dim(str(stats.get('fyers_instruments', 0)))}")
     grid.add_row("Symbols with Verified ISIN:", f"{stats['symbols_with_isin']:,}")
     grid.add_row("Symbols with Official Industry:", f"{stats['symbols_with_industry']:,}")
     grid.add_row("NIFTY 500 Benchmark Members:", f"{stats['nifty_500_symbols']:,}")
@@ -884,11 +887,14 @@ def menu_master_symbols(data_dir: str = "data") -> None:
     print("\n  Actions:")
     print(f"   {cyan('1')}  Lookup / Resolve Symbol (Search by Symbol, ISIN, or Old Ticker)")
     print(f"   {cyan('2')}  Sync from Fyers Public CM Master (NSE_CM.csv)")
-    print(f"   {cyan('3')}  Enrich Official NSE Industry & Sectors (Nifty 500/Midcap/Smallcap)")
-    print(f"   {cyan('4')}  Re-Bootstrap from Local Parquet Lake (100% Offline)")
+    print(f"   {cyan('3')}  Sync from Fyers Public F&O Master (NSE_FO.csv & Tag F&O Stocks)")
+    print(f"   {cyan('4')}  Sync Fyers Multi-Segment Master (BSE CM, MCX COM, NSE CD)")
+    print(f"   {cyan('5')}  Enrich Official NSE Industry & Sectors (Nifty 500/Midcap/Smallcap)")
+    print(f"   {cyan('6')}  Probe NSE Live & Indices via jugaad-data")
+    print(f"   {cyan('7')}  Re-Bootstrap Full Universe from Local Parquet Lake (100% Offline)")
     print(f"   {dim('0')}  Back to main menu\n")
 
-    choice = input("  Select action [0-4]: ").strip()
+    choice = input("  Select action [0-7]: ").strip()
     if choice == "1":
         query = input("  Enter Symbol, ISIN, or Ticker to resolve (e.g. SETFNIF50, TCS, INE467B01029): ").strip()
         if query:
@@ -900,24 +906,56 @@ def menu_master_symbols(data_dir: str = "data") -> None:
                 print(f"  {'Official Industry:':<24} {res.industry or '—'}")
                 print(f"  {'Sector:':<24} {res.sector or '—'}")
                 print(f"  {'Market Cap Category:':<24} {res.market_cap_category}")
+                print(f"  {'F&O Eligible:':<24} {green(f'YES (Lot: {res.fo_lot_size})') if res.is_fo_eligible else dim('No')}")
                 print(f"  {'Fyers Ticker:':<24} {cyan(res.fyers_ticker)}")
                 print(f"  {'Yahoo Finance Ticker:':<24} {cyan(res.yf_ticker)}")
                 print(f"  {'Active Status:':<24} {green('ACTIVE') if res.is_active else red('INACTIVE')}")
                 if res.canonical_alias:
                     print(f"  {'Canonical Alias:':<24} {yellow(f'Maps to {res.canonical_alias}')}")
+                
+                derivs = model.get_derivative_contracts(res.symbol)
+                if derivs:
+                    expiries = model.get_expiry_dates(res.symbol)
+                    print(f"  {'Derivative Contracts:':<24} {len(derivs):,} contracts across {len(expiries)} expiries ({', '.join(expiries[:3])})")
             else:
                 print(warn(f"Symbol '{query}' not found in Master Model."))
     elif choice == "2":
         with network_enabled():
-            print("  Downloading official Fyers Capital Market master...")
+            print("  Downloading official Fyers Capital Market master (NSE_CM.csv)...")
             cnt = model.sync_from_fyers_cm()
             print(ok(f"Synced {cnt:,} instruments from Fyers CM."))
     elif choice == "3":
         with network_enabled():
+            print("  Downloading official Fyers Equity Derivatives master (NSE_FO.csv)...")
+            c_cnt, s_cnt = model.sync_from_fyers_fo()
+            print(ok(f"Ingested {c_cnt:,} derivative contracts and tagged {s_cnt:,} F&O-eligible stocks."))
+    elif choice == "4":
+        from src.storage.master_model import FYERS_SEGMENT_URLS
+        avail = [k for k in FYERS_SEGMENT_URLS if k not in ("NSE_CM", "NSE_FO")]
+        print(f"\n  Available Segments: {', '.join(avail)}")
+        seg_choice = input("  Enter segment code (or ALL): ").strip().upper()
+        targets = avail if seg_choice == "ALL" else [seg_choice]
+        with network_enabled():
+            for t in targets:
+                if t in FYERS_SEGMENT_URLS:
+                    print(f"  Syncing Fyers segment {t}...")
+                    c = model.sync_fyers_segment(t)
+                    print(ok(f"Segment {t}: {c:,} instruments synced."))
+    elif choice == "5":
+        with network_enabled():
             print("  Fetching official NSE index constituent lists...")
             cnt = model.sync_from_nse_index_lists()
             print(ok(f"Enriched {cnt:,} symbols with official Industry & Sector."))
-    elif choice == "4":
+    elif choice == "6":
+        print("  Probing NSE Live & local archives via jugaad-data...")
+        with network_enabled():
+            res = model.sync_from_jugaad()
+        if res.get("online"):
+            print(ok(f"jugaad-data ONLINE: Probed {res['indices_count']} official live indices."))
+        else:
+            print(warn(f"jugaad-data LIVE: Offline or connection restricted."))
+        print(f"  {dim('Offline Bhavcopies available:')} {bold(str(res['offline_bhavcopies']))} files in data/raw/")
+    elif choice == "7":
         cnt = model.bootstrap_from_local()
         print(ok(f"Bootstrapped {cnt:,} symbols locally from Parquet lake."))
 
