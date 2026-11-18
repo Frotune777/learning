@@ -292,6 +292,7 @@ class StockScreener:
             len(tickers_to_download),
         )
 
+        df_batch: pd.DataFrame = pd.DataFrame()
         if tickers_to_download:
             from src.core.config import Config
             if getattr(Config, "OFFLINE", True):
@@ -302,7 +303,7 @@ class StockScreener:
                 )
             else:
                 # Batch download missing tickers via YFinanceFetcher
-                df_batch: pd.DataFrame = fetcher.fetch_batch(
+                df_batch = fetcher.fetch_batch(
                     tickers_to_download,
                     timeframe="1d",
                     period="1y",

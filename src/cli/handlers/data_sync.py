@@ -853,3 +853,72 @@ def menu_sync_intraday_1h(data_dir: str, hist_dir: str) -> None:
     ok_count = sum(1 for v in results.values() if v)
     print(ok(f"1H Sync Complete: {ok_count}/{len(targets)} symbols updated in data/historical/1h/"))
     _pause()
+
+
+def menu_master_symbols(data_dir: str = "data") -> None:
+    """Inspect and manage the Single Source of Truth (SSOT) Master Symbol Model."""
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+
+    from src.core.config import network_enabled
+    from src.storage.master_model import get_master_model
+
+    _header("SSOT Master Symbol Model", "Multi-Source Unified Registry (NSE, Fyers, ISIN, Industry & Aliases)")
+    model = get_master_model()
+    stats = model.get_stats()
+
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold cyan", width=34)
+    grid.add_column(style="bold white")
+
+    grid.add_row("Total Registered Symbols:", f"{stats['total_symbols']:,}")
+    grid.add_row("Actively Traded Instruments:", f"{green(str(stats['active_symbols']))}")
+    grid.add_row("Symbols with Verified ISIN:", f"{stats['symbols_with_isin']:,}")
+    grid.add_row("Symbols with Official Industry:", f"{stats['symbols_with_industry']:,}")
+    grid.add_row("NIFTY 500 Benchmark Members:", f"{stats['nifty_500_symbols']:,}")
+    grid.add_row("Auto-Resolved Canonical Aliases:", f"{stats['aliased_symbols']:,}")
+
+    Console().print(Panel(grid, title="[bold magenta]SSOT Master Model Overview[/bold magenta]", border_style="cyan"))
+
+    print("\n  Actions:")
+    print(f"   {cyan('1')}  Lookup / Resolve Symbol (Search by Symbol, ISIN, or Old Ticker)")
+    print(f"   {cyan('2')}  Sync from Fyers Public CM Master (NSE_CM.csv)")
+    print(f"   {cyan('3')}  Enrich Official NSE Industry & Sectors (Nifty 500/Midcap/Smallcap)")
+    print(f"   {cyan('4')}  Re-Bootstrap from Local Parquet Lake (100% Offline)")
+    print(f"   {dim('0')}  Back to main menu\n")
+
+    choice = input("  Select action [0-4]: ").strip()
+    if choice == "1":
+        query = input("  Enter Symbol, ISIN, or Ticker to resolve (e.g. SETFNIF50, TCS, INE467B01029): ").strip()
+        if query:
+            res = model.resolve_symbol(query)
+            if res:
+                print(f"\n  {bold('Resolved Canonical Symbol:')} {green(res.symbol)}")
+                print(f"  {'Company Name:':<24} {res.company_name}")
+                print(f"  {'ISIN Code:':<24} {res.isin or '—'}")
+                print(f"  {'Official Industry:':<24} {res.industry or '—'}")
+                print(f"  {'Sector:':<24} {res.sector or '—'}")
+                print(f"  {'Market Cap Category:':<24} {res.market_cap_category}")
+                print(f"  {'Fyers Ticker:':<24} {cyan(res.fyers_ticker)}")
+                print(f"  {'Yahoo Finance Ticker:':<24} {cyan(res.yf_ticker)}")
+                print(f"  {'Active Status:':<24} {green('ACTIVE') if res.is_active else red('INACTIVE')}")
+                if res.canonical_alias:
+                    print(f"  {'Canonical Alias:':<24} {yellow(f'Maps to {res.canonical_alias}')}")
+            else:
+                print(warn(f"Symbol '{query}' not found in Master Model."))
+    elif choice == "2":
+        with network_enabled():
+            print("  Downloading official Fyers Capital Market master...")
+            cnt = model.sync_from_fyers_cm()
+            print(ok(f"Synced {cnt:,} instruments from Fyers CM."))
+    elif choice == "3":
+        with network_enabled():
+            print("  Fetching official NSE index constituent lists...")
+            cnt = model.sync_from_nse_index_lists()
+            print(ok(f"Enriched {cnt:,} symbols with official Industry & Sector."))
+    elif choice == "4":
+        cnt = model.bootstrap_from_local()
+        print(ok(f"Bootstrapped {cnt:,} symbols locally from Parquet lake."))
+
+    _pause()

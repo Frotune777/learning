@@ -33,6 +33,7 @@ from src.cli.handlers import (
     menu_sync_filtered,
     menu_sync_history,
     menu_sync_intraday_1h,
+    menu_master_symbols,
     menu_toggle_data_mode,
     # Screeners
     _display_strategy_results,
@@ -104,6 +105,7 @@ PRIMARY_MENU_SECTIONS = {
         ("12", "Sync 1H Intraday Data", "menu_sync_intraday_1h", "60-minute intraday bars for Train 920/130"),
         ("13", "Data Quality Gate & Auto-Healer", "menu_data_quality", "Scan master symbols and fix data gaps/NaNs"),
         ("14", "Configure Fyers API Token", "menu_fyers_token", "Configure Fyers access token for Tier-2 cascade"),
+        ("15", "SSOT Master Symbol Model", "menu_master_symbols", "Unified registry (NSE/Fyers/ISIN/Industry)"),
     ],
     "CATEGORY 20 — CAPSULE & SMC SCREENERS": [
         ("21", "Capsule 5-Star Multi-TF Screener", "menu_capsule_5star", "Farms (M), Sunflowers (W), Seeds (D) & Turnover"),
@@ -220,6 +222,7 @@ _SHORT_NAMES: dict[str, str] = {
     "12": "Sync 1H Intraday",
     "13": "Data Quality Gate",
     "14": "Fyers API Token",
+    "15": "SSOT Master Model",
     "21": "Capsule 5-Star",
     "22": "Train No. 920/130",
     "23": "Turnover Surge",
@@ -379,6 +382,7 @@ def interactive_menu(
         "12": lambda: menu_sync_intraday_1h(data_dir, hist_dir),
         "13": lambda: menu_data_quality(hist_dir, data_dir),
         "14": lambda: menu_fyers_token(),
+        "15": lambda: menu_master_symbols(data_dir),
         # Category 20 — Capsule & SMC Screeners
         "21": lambda: menu_capsule_5star(hist_dir, processed_dir),
         "22": lambda: menu_train_920130(hist_dir, processed_dir),
