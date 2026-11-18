@@ -179,7 +179,7 @@ def menu_screen(data_dir: str, hist_dir: str, processed_dir: str) -> None:
     print(f"\n  {dim('Reference Bhavcopy:')} {bold(os.path.basename(top_csv))}")
 
     now = datetime.now()
-    screener = StockScreener(processed_dir=processed_dir)
+    screener = StockScreener(processed_dir=processed_dir, hist_dir=hist_dir)
     auto_save = _confirm("Automatically save all 5+ analyzed & filtered CSVs to disk?")
     print()
 

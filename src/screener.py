@@ -89,6 +89,7 @@ class StockScreener:
     def __init__(
         self,
         processed_dir: str = "data/processed",
+        hist_dir: str | None = None,
         bottom_out_tolerance: float = 0.5,
         bounce_buffer: float = 1.0,
         max_diff_200_dma: float = 20.0,
@@ -123,6 +124,7 @@ class StockScreener:
             - processed_dir exists (handled gracefully).
         """
         self.processed_dir: str = processed_dir
+        self.hist_dir: str = hist_dir if hist_dir is not None else processed_dir
         self.bottom_out_tolerance: float = bottom_out_tolerance
         self.bounce_buffer: float = bounce_buffer
         self.max_diff_200_dma: float = max_diff_200_dma
@@ -191,9 +193,16 @@ class StockScreener:
         """
         LOGGER.info("Retrieving historical prices for %d symbols...", len(tickers))
 
-        # We load from data/historical/1d/ which matches HistoricalSync
-        cache_dir: str = os.path.join(self.processed_dir, "1d")
-        os.makedirs(cache_dir, exist_ok=True)
+        # Resolve historical parquet lake directory
+        cache_dir: str = os.path.join(self.hist_dir, "1d")
+        if not os.path.exists(cache_dir):
+            try:
+                if os.path.exists(self.hist_dir) and any(f.endswith(".parquet") for f in os.listdir(self.hist_dir)[:15]):
+                    cache_dir = self.hist_dir
+                else:
+                    os.makedirs(cache_dir, exist_ok=True)
+            except Exception:
+                os.makedirs(cache_dir, exist_ok=True)
 
         fetcher = YFinanceFetcher()
 
@@ -284,14 +293,22 @@ class StockScreener:
         )
 
         if tickers_to_download:
-            # Batch download missing tickers via YFinanceFetcher
-            df_batch: pd.DataFrame = fetcher.fetch_batch(
-                tickers_to_download,
-                timeframe="1d",
-                period="1y",
-                chunk_size=15,
-                rate_delay=3.0,
-            )
+            from src.core.config import Config
+            if getattr(Config, "OFFLINE", True):
+                LOGGER.info(
+                    "Offline mode active: skipping network download for %d symbols not in local lake. Proceeding with %d cached symbols.",
+                    len(tickers_to_download),
+                    len(cached_dfs),
+                )
+            else:
+                # Batch download missing tickers via YFinanceFetcher
+                df_batch: pd.DataFrame = fetcher.fetch_batch(
+                    tickers_to_download,
+                    timeframe="1d",
+                    period="1y",
+                    chunk_size=15,
+                    rate_delay=3.0,
+                )
 
             if not df_batch.empty:
                 # Save each ticker's slice to individual cache files
