@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GUI_DIR="/mnt/Data/Python Project/GUI_SMC/tredye-noti"
+GUI_DIR="/mnt/Data/Python_Project/GUI_SMC/tredye-noti"
 
 cd "$ROOT_DIR"
 uv run python -m src.api.bridge &

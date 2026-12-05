@@ -45,22 +45,38 @@ def test_no_orphan_date_fks(wh_conn) -> None:
 
 
 def test_tcs_row_count_matches(wh_conn) -> None:
-    """Verify TCS row count in warehouse reflects canonical trading days (non-trading days purged)."""
+    """Verify current TCS row count in warehouse matches TCS.parquet unique trading dates."""
+    tcs_df = pd.read_parquet("data/historical/1d/TCS.parquet")
+    date_col = "Date" if "Date" in tcs_df.columns else None
+    raw_dates = tcs_df[date_col] if date_col else tcs_df.index
+    expected_rows = int(pd.to_datetime(raw_dates).strftime("%Y%m%d").nunique())
+
     wh_rows = wh_conn.execute(
-        "SELECT count(*) FROM fact_price_daily WHERE symbol = 'TCS'"
+        """
+        SELECT count(*) FROM fact_price_daily p
+        JOIN dim_symbol s ON p.symbol_sk = s.symbol_sk
+        WHERE p.symbol = 'TCS' AND s.is_current = TRUE
+        """
     ).fetchone()[0]
-    # TCS has 4,009 pre-2020 trading days and 1,679 canonical 2020+ trading days (total 5,688)
-    assert wh_rows == 5688, f"Expected 5688 canonical trading days for TCS, got {wh_rows}"
+    assert wh_rows == expected_rows, f"Expected {expected_rows} trading days for TCS, got {wh_rows}"
 
 
 def test_tcs_date_bounds_match(wh_conn) -> None:
-    """Verify min/max trade dates for TCS match canonical exchange history."""
+    """Verify min/max trade dates for TCS match TCS.parquet history."""
+    tcs_df = pd.read_parquet("data/historical/1d/TCS.parquet")
+    date_col = "Date" if "Date" in tcs_df.columns else None
+    raw_dates = pd.Series(pd.to_datetime(tcs_df[date_col] if date_col else tcs_df.index)).dt.date
+    expected_min, expected_max = raw_dates.min(), raw_dates.max()
+
     res = wh_conn.execute(
-        "SELECT min(trade_date), max(trade_date) FROM fact_price_daily WHERE symbol = 'TCS'"
+        """
+        SELECT min(p.trade_date), max(p.trade_date) FROM fact_price_daily p
+        JOIN dim_symbol s ON p.symbol_sk = s.symbol_sk
+        WHERE p.symbol = 'TCS' AND s.is_current = TRUE
+        """
     ).fetchone()
-    # Min date is 2002-08-12 (listing), max date is 2026-10-16 (latest sec_bhavdata archive)
-    assert res[0] == pd.to_datetime("2002-08-12").date(), f"Min date mismatch: {res[0]}"
-    assert res[1] == pd.to_datetime("2026-10-16").date(), f"Max date mismatch: {res[1]}"
+    assert res[0] == expected_min, f"Min date mismatch: {res[0]} != {expected_min}"
+    assert res[1] == expected_max, f"Max date mismatch: {res[1]} != {expected_max}"
 
 
 def test_dim_symbol_count(wh_conn) -> None:
