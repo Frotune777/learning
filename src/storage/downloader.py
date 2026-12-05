@@ -522,16 +522,16 @@ class BhavcopyDownloader:
         )
         # --- OHLC columns ---
         open_col: str | None = next(
-            (c for c in ["OpnPric", "OPEN"] if c in raw_df.columns), None
+            (c for c in ["OpnPric", "OPEN", "OPEN_PRICE"] if c in raw_df.columns), None
         )
         high_col: str | None = next(
-            (c for c in ["HghPric", "HIGH"] if c in raw_df.columns), None
+            (c for c in ["HghPric", "HIGH", "HIGH_PRICE"] if c in raw_df.columns), None
         )
         low_col: str | None = next(
-            (c for c in ["LwPric", "LOW"] if c in raw_df.columns), None
+            (c for c in ["LwPric", "LOW", "LOW_PRICE"] if c in raw_df.columns), None
         )
         close_col: str | None = next(
-            (c for c in ["ClsPric", "CLOSE"] if c in raw_df.columns), None
+            (c for c in ["ClsPric", "CLOSE", "CLOSE_PRICE"] if c in raw_df.columns), None
         )
         # --- Volume column ---
         vol_col: str | None = next(
