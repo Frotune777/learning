@@ -343,3 +343,8 @@ def generate_symbol_llm_dossier(
     )
 
     return "\n".join(doc)
+
+
+# Canonical alias
+generate_llm_report = generate_symbol_llm_dossier
+

@@ -294,17 +294,23 @@ def menu_pair_scanner(hist_dir: str) -> None:
         max_pairs = defaults["max_pairs"]
 
     print(f"\n  Scanning top {symbol_limit} symbols for cointegrated pairs (p <= {max_pval})...\n")
-    df = run_pair_scanner_cli(
+    results = run_pair_scanner_cli(
         daily_dir=daily_dir,
         symbol_limit=symbol_limit,
         max_pval=max_pval,
         max_pairs=max_pairs,
     )
 
-    if df.empty:
+    if not results or (isinstance(results, pd.DataFrame) and results.empty):
         print(warn(f"No cointegrated pairs found at p-value <= {max_pval}."))
         _pause()
         return
+
+    if isinstance(results, pd.DataFrame):
+        df = results
+    else:
+        rows = [s.to_dict() if hasattr(s, "to_dict") else dict(s) for s in results]
+        df = pd.DataFrame(rows)
 
     out_dir = "data/screener_output"
     os.makedirs(out_dir, exist_ok=True)
@@ -712,11 +718,11 @@ def menu_llm_dossier(hist_dir: str) -> None:
         _pause()
         return
 
-    from src.engine.llm_report import generate_llm_report
+    from src.engine.llm_report import generate_symbol_llm_dossier
 
     hist_1d = os.path.join(hist_dir, "1d") if os.path.isdir(os.path.join(hist_dir, "1d")) else hist_dir
-    report = generate_llm_report(symbol, hist_1d)
-    if report:
+    report = generate_symbol_llm_dossier(symbol, hist_1d)
+    if report and not report.startswith("Error"):
         out_dir = "data/llm_reports"
         os.makedirs(out_dir, exist_ok=True)
         out_path = os.path.join(out_dir, f"{symbol}_dossier.md")
@@ -725,5 +731,5 @@ def menu_llm_dossier(hist_dir: str) -> None:
         print(ok(f"\n  Quantitative Dossier written to: {out_path}"))
         print(tip("  Share this markdown file with Claude/ChatGPT/Gemini for deep fundamental & technical thesis."))
     else:
-        print(err(f"Could not generate report for {symbol} (missing parquet or insufficient history)."))
+        print(err(f"Could not generate report for {symbol}: {report}"))
     _pause()

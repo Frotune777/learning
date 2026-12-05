@@ -269,7 +269,7 @@ def menu_sync_filtered(data_dir: str, hist_dir: str) -> None:
     idx = input("  Index filter: ").strip() or None
 
     limit_str = input("  Max symbols (Enter = all): ").strip()
-    limit = int(limit_str) if limit_str else None
+    limit = int(limit_str) if limit_str.isdigit() else None
 
     if cap:
         prefs.set_last("last_cap_filter", cap)
@@ -532,9 +532,8 @@ def menu_data_quality(hist_dir: str, data_dir: str) -> None:
 def menu_recompute_ta(hist_dir: str) -> None:
     """Batch recompute TA indicators on all Parquet files."""
     _header("Recompute TA Indicators", "Calculates RSI, MACD, Bollinger, EMAs for all files")
-    files = [f for f in os.listdir(hist_dir) if f.endswith(".parquet")]
-    if not files and os.path.isdir(os.path.join(hist_dir, "1d")):
-        files = [f for f in os.listdir(os.path.join(hist_dir, "1d")) if f.endswith(".parquet")]
+    target_dir = os.path.join(hist_dir, "1d") if os.path.isdir(os.path.join(hist_dir, "1d")) else hist_dir
+    files = [f for f in os.listdir(target_dir) if f.endswith(".parquet")]
 
     if not files:
         print(err("No Parquet files found in historical data directory."))
@@ -547,8 +546,8 @@ def menu_recompute_ta(hist_dir: str) -> None:
         return
 
     hs = HistoricalSync(data_dir=hist_dir)
-    hs.recompute_all_indicators()
-    print(ok("Indicator recomputation complete."))
+    count = hs.recompute_all_indicators()
+    print(ok(f"Indicator recomputation complete. {count}/{len(files)} files updated in-place."))
     _pause()
 
 
@@ -642,8 +641,8 @@ def menu_fyers_token() -> None:
     summary = dsm.get_status_summary()
 
     fyers_fetcher = get_fyers_fetcher()
-    fyers_auth = summary["fyers"]["authenticated"]
-    token_expiry = summary["fyers"]["token_expiry"]
+    fyers_auth = summary.get("fyers", {}).get("authenticated", False)
+    token_expiry = summary.get("fyers", {}).get("token_expiry", None)
 
     print(f"  {bold('Active Historical Source:')} {cyan(DATA_SOURCES[dsm.active_historical_source].name)}")
     print(f"  {bold('Active Live Source:')}       {cyan(DATA_SOURCES[dsm.active_live_source].name)}")

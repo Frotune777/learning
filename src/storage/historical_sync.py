@@ -1033,3 +1033,31 @@ class HistoricalSync:
 
         return results
 
+    def recompute_all_indicators(self) -> int:
+        """
+        Recompute TA indicators on all 1d historical Parquet files in-place.
+        Returns the number of files updated.
+        """
+        target_dir = self.data_dir
+        if os.path.isdir(os.path.join(self.data_dir, "1d")):
+            target_dir = os.path.join(self.data_dir, "1d")
+
+        files = [f for f in os.listdir(target_dir) if f.endswith(".parquet")]
+        if not files:
+            return 0
+
+        updated = 0
+        from src.nse_bhavcopy.ta_indicators import add_ta_indicators
+        for fname in files:
+            fpath = os.path.join(target_dir, fname)
+            try:
+                df = pd.read_parquet(fpath)
+                base_cols = [c for c in ["Open", "High", "Low", "Close", "Volume"] if c in df.columns]
+                if len(base_cols) >= 4 and len(df) >= 15:
+                    df_fixed = add_ta_indicators(df[base_cols])
+                    df_fixed.to_parquet(fpath)
+                    updated += 1
+            except Exception as e:
+                LOGGER.warning("Failed TA recompute for %s: %s", fname, e)
+        return updated
+

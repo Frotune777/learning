@@ -158,8 +158,9 @@ def cmd_screen(args: argparse.Namespace) -> None:
         LOGGER.info("Offline mode active: all network calls disabled.")
 
     processed_dir = args.processed_dir or os.path.join(args.data_dir, "processed")
-    csv_pattern = os.path.join(processed_dir, "*.csv")
-    csv_files = sorted(glob.glob(csv_pattern), reverse=True)
+    csv_files = sorted(glob.glob(os.path.join(processed_dir, "top_250_*.csv")), reverse=True)
+    if not csv_files:
+        csv_files = sorted(glob.glob(os.path.join(processed_dir, "*.csv")), reverse=True)
     if not csv_files:
         LOGGER.error(
             "No processed Bhavcopy CSV found in '%s'. Run 'sync-history' first.",

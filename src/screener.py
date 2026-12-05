@@ -231,6 +231,8 @@ class StockScreener:
                                     cached_df.index
                                 ).normalize()
 
+                            cached_df = cached_df[~cached_df.index.duplicated(keep="last")]
+
                             target_date = (
                                 pd.Timestamp(date_obj).normalize().tz_localize(None)
                             )
@@ -353,7 +355,7 @@ class StockScreener:
                     df_batch_sliced = pd.concat(sliced_dfs, axis=1)
                     cached_dfs.append(df_batch_sliced)
 
-        all_dfs: list[pd.DataFrame] = cached_dfs
+        all_dfs: list[pd.DataFrame] = [d[~d.index.duplicated(keep="last")] for d in cached_dfs if not d.empty]
         if not all_dfs:
             LOGGER.error("No historical data fetched or loaded from cache.")
             raise ValueError("YFinance returned empty history.")

@@ -371,6 +371,10 @@ class UserPrefs:
         self.data[key] = value
         self._save()
 
+    # Aliases for dictionary-style access
+    get = get_last
+    set = set_last
+
 
 # ---------------------------------------------------------------------------
 # Structured Logging Setup
