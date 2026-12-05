@@ -122,7 +122,10 @@ class SyncLedger:
             )
 
     def bootstrap_from_parquet_lake(
-        self, hist_dir: str | Path = "data/historical/1d", force: bool = False
+        self,
+        hist_dir: str | Path = "data/historical/1d",
+        force: bool = False,
+        timeframe: str = "1d",
     ) -> int:
         """
         Fast one-time population of ledger from existing Parquet files.

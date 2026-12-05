@@ -86,9 +86,18 @@ with col_ctl1:
 with col_ctl2:
     if st.button("🔄 Pull New Data (Cascade)", help="1st YFinance → 2nd Fyers → 3rd NSE Charting"):
         with st.spinner("Initiating 3-tier sync fallback..."):
+            from src.core.symbol_utils import find_latest_master, load_symbols_strict
             from src.storage.historical_sync import HistoricalSync
-            hs = HistoricalSync(timeframe="1d")
-            st.info("Sync started. You can also run full batch sync via CLI: `python main.py sync-history`.")
+
+            master_path = find_latest_master("data")
+            symbols = load_symbols_strict(master_path) if master_path else []
+            if symbols:
+                hs = HistoricalSync(timeframe="1d")
+                res = hs.sync(symbols)
+                ok_count = sum(bool(v) for v in res.values())
+                st.success(f"Sync complete: {ok_count}/{len(symbols)} symbols updated.")
+            else:
+                st.warning("No equity master found. Run `uv run main.py build-master` first.")
 
 
 # 3. Top Horizontal Menu (Replacing Clumsy Sidebar)

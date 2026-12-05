@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from src.core.config import UserPrefs
 from src.data.fetcher.prices.base import AbstractPriceFetcher
 

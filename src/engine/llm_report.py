@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -37,6 +38,7 @@ def _needs_ta_recompute(df: pd.DataFrame) -> bool:
     for col in req_indicators:
         if col not in df.columns or pd.isna(df[col].iloc[-1]):
             return True
+    return False
 def _build_reconciliation_section(
     cmp: float,
     smc_res: Any,

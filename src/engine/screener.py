@@ -160,9 +160,7 @@ class Screener:
         Example:
             >>> result = screener.monitorFiveEma(None, fetcher, df, {})
         """
-        # Placeholder implementation - real logic needs to be restored from previous versions
-        # or properly implemented based on 5-EMA strategy rules.
-        return result_df
+        raise NotImplementedError("monitorFiveEma is not implemented in this version.")
 
     def getNiftyPrediction(
         self, data: pd.DataFrame, proxyServer: str | None = None
@@ -182,8 +180,7 @@ class Screener:
         Returns:
             Optional[Tuple]: (prediction, trend, confidence, data_used) or None.
         """
-        # Placeholder implementation - real logic needs to be restored from previous versions
-        return None
+        raise NotImplementedError("getNiftyPrediction is not implemented in this version.")
 
     # Private method to find candle type
     def getCandleType(self, dailyData: pd.DataFrame) -> bool:
@@ -1471,8 +1468,7 @@ class Screener:
     def validateVolumeSpreadAnalysis(
         self, data: pd.DataFrame, screenDict: dict, saveDict: dict
     ) -> bool:
-        # Placeholder for VSA - Return False to prevent crash
-        return False
+        raise NotImplementedError("validateVolumeSpreadAnalysis is not implemented in this version.")
 
     def findReversalMA(
         self,
@@ -1482,12 +1478,12 @@ class Screener:
         maLength: int,
         percentage: float = 0.015,
     ) -> bool:
-        return False
+        raise NotImplementedError("findReversalMA is not implemented in this version.")
 
     def findRSICrossingMA(
         self, data: pd.DataFrame, screenDict: dict, saveDict: dict, maLength: int = 9
     ) -> bool:
-        return False
+        raise NotImplementedError("findRSICrossingMA is not implemented in this version.")
 
     def validateLorentzian(
         self, data: pd.DataFrame, screenDict: dict, saveDict: dict, lookFor: int = 1
@@ -1563,25 +1559,7 @@ class Screener:
             stock (str): Stock code.
             candles (int, optional): Number of candles to use for embedding. Defaults to 60.
         """
-        try:
-            # Placeholder for vector embedding logic
-            # This would involve calculating embeddings (e.g., using a pre-trained model or custom features)
-            # and storing them in ChromaDB.
-            # For now, we'll just simulate a successful operation.
-
-            # Example: Generate a dummy embedding
-            # embedding = [random.random() for _ in range(128)] # 128-dim embedding
-
-            # self.chroma_client.add_embedding(
-            #     collection_name="stock_patterns",
-            #     document_id=f"{stock}_{data.index[-1].strftime('%Y%m%d')}",
-            #     embedding=embedding,
-            #     metadata={"stock": stock, "date": data.index[-1].strftime('%Y-%m-%d')}
-            # )
-            pass
-        except Exception as e:
-            # Log the error but don't crash the screener
-            print(f"Error adding vector for {stock}: {e}")
+        raise NotImplementedError("addVector (ChromaDB embeddings) is not implemented in this version.")
 
     def validateATR(self, data: pd.DataFrame, saveDict: dict) -> None:
         """Calculate comprehensive risk management levels"""

@@ -40,6 +40,7 @@ data/cache/fyers_token.txt
 .mypy_cache/
 .ruff_cache/
 *.prof
+/sync_ledger.db
 
 # ==============================================================================
 # Logs

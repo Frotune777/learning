@@ -29,6 +29,7 @@ Related Files:
 """
 
 import logging
+import os
 import time
 from typing import ClassVar
 
@@ -228,7 +229,7 @@ class NSEChartFetcher(AbstractPriceFetcher):
             headers={
                 **self.sm.headers,
                 "Origin": "https://charting.nseindia.com",
-                "Referer": f"https://charting.nseindia.com/?symbol={symbol.upper()}-EQ",
+                "Referer": os.environ.get("NSE_REFERER") or "https://www.nseindia.com/",
             },
             timeout=25,
             proxies=proxy,

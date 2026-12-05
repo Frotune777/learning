@@ -23,6 +23,7 @@ from src.cli.formatters import (
     dim,
     err,
     ok,
+    tip,
     warn,
 )
 from src.cli.handlers.data_sync import menu_sync_filtered
