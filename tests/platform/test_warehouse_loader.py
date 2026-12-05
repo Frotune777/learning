@@ -28,10 +28,14 @@ def test_seed_dim_date_row_count(tmp_path: Path) -> None:
 
 
 def test_seed_dim_symbol_matches_master(tmp_path: Path) -> None:
-    """Verify dim_symbol matches master parquet rows (~2700)."""
+    """Verify dim_symbol matches latest master parquet non-empty symbol count."""
+    masters = sorted(Path("data").glob("nse_equity_master_*.parquet"))
+    master_df = pd.read_parquet(masters[-1])
+    expected_count = int((master_df["Symbol"].astype(str).str.strip() != "").sum())
+
     wh = _init_test_wh(tmp_path / "wh.duckdb")
     counts = wh.seed_dimensions()
-    assert counts["dim_symbol"] == 2697
+    assert counts["dim_symbol"] == expected_count
 
     conn = duckdb.connect(str(wh.db_path), read_only=True)
     sql = "SELECT symbol, is_current, is_active FROM dim_symbol WHERE symbol = 'TCS'"
@@ -56,16 +60,20 @@ def test_backfill_price_one_symbol(tmp_path: Path) -> None:
 
     import shutil
     shutil.copy2(tcs_src, test_hist_dir / "TCS.parquet")
+    tcs_df = pd.read_parquet(tcs_src)
+    date_col = "Date" if "Date" in tcs_df.columns else None
+    raw_dates = tcs_df[date_col] if date_col else tcs_df.index
+    expected_rows = int(pd.to_datetime(raw_dates).strftime("%Y%m%d").nunique())
 
     res = wh.backfill_price_from_historical(test_hist_dir)
     assert res["symbols_processed"] == 1
-    assert res["rows_inserted"] == 5693
+    assert res["rows_inserted"] == expected_rows
 
     conn = duckdb.connect(str(wh.db_path), read_only=True)
     query = "SELECT count(*) FROM fact_price_daily WHERE symbol = 'TCS'"
     count = conn.execute(query).fetchone()[0]
     conn.close()
-    assert count == 5693
+    assert count == expected_rows
 
 
 def test_backfill_skips_unknown_symbol(tmp_path: Path) -> None:

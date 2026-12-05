@@ -149,13 +149,20 @@ def test_render_other_views_smoke():
 
 
 def test_menu_toggle_data_mode(monkeypatch):
-    """Test switching between offline and live modes."""
-    monkeypatch.setattr("builtins.input", lambda _: "")
-    menu_toggle_data_mode()
+    """Test switching between offline and live modes without leaking global state."""
     import src.core.config as config
-    # Toggle back to ensure test isolation
-    if not config.OFFLINE:
-        menu_toggle_data_mode()
+
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    monkeypatch.setattr(config, "OFFLINE", False)
+    monkeypatch.setattr(config.Config, "OFFLINE", False)
+    monkeypatch.setattr(config, "DATA_MODE", "offline")
+    monkeypatch.setattr(config.UserPrefs, "set_last", lambda self, k, v: None)
+    menu_toggle_data_mode()
+    assert config.DATA_MODE == "live"
+    assert config.OFFLINE is False
+    menu_toggle_data_mode()
+    assert config.DATA_MODE == "offline"
+    assert config.OFFLINE is True
 
 
 def test_menu_data_source_settings(monkeypatch):

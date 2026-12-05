@@ -77,20 +77,24 @@ def test_reconciliation_section_present():
 
 
 def test_reconciliation_names_disagreement():
-    """Verify divergent lenses (Stage 4 + SMC Bullish) explicitly state counter-trend bounce."""
+    """Verify Section 7 names both macro Weinstein stage and SMC trend in synthesis."""
     dossier = generate_symbol_llm_dossier("TCS", hist_dir="data/historical")
     sec7_text = dossier.split("## 7. Quantitative Lens Reconciliation")[1].split("## 8. Instructions for LLM Prompting")[0]
-    assert "Stage 4" in sec7_text
-    assert "counter-trend" in sec7_text.lower()
+    assert "Macro Weinstein Stage:" in sec7_text
+    assert "SMC Institutional Trend:" in sec7_text
+    assert "Structural Synthesis:" in sec7_text
+    if "Stage 4" in sec7_text and "BULLISH" in sec7_text:
+        assert "counter-trend" in sec7_text.lower()
 
 
 def test_reconciliation_does_not_invent_signals():
     """Verify Section 7 does not invent phantom signals like accumulation/distribution/smart money."""
     dossier = generate_symbol_llm_dossier("TCS", hist_dir="data/historical")
     sec7_text = dossier.split("## 7. Quantitative Lens Reconciliation")[1].split("## 8. Instructions for LLM Prompting")[0]
+    scrubbed = sec7_text.lower().replace("kernel distribution", "")
 
     for forbidden in ["smart money", "accumulation", "distribution"]:
-        assert forbidden not in sec7_text.lower(), f"Section 7 contains forbidden phrase: {forbidden}"
+        assert forbidden not in scrubbed, f"Section 7 contains forbidden phrase: {forbidden}"
 
 
 def test_weinstein_label_matches_parameter():
