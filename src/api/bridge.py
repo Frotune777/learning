@@ -5,10 +5,13 @@ from __future__ import annotations
 import csv
 import dataclasses
 import json
+import logging
 import math
 import os
+import sqlite3
 import subprocess
 import threading
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -20,9 +23,27 @@ from src.engine.capsule_engine import analyze_capsule_strategy
 from src.engine.smc_scanner import run_smc_scan
 from src.storage.smc_db import SMCDatabase
 
+LOGGER = logging.getLogger(__name__)
+
+
+def _smc_already_scanned_today(db_path: str = "data/signals.db") -> bool:
+    """Return True if data/signals.db already has an SMC signal with today's run_id date prefix."""
+    p = Path(db_path)
+    if not p.exists():
+        return False
+    today_prefix = f"run_{date.today():%Y%m%d}_%"
+    try:
+        with sqlite3.connect(str(p), timeout=5.0) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM signals WHERE run_id LIKE ? LIMIT 1", (today_prefix,)
+            ).fetchone()
+            return row is not None
+    except Exception:
+        return False
+
 
 def _evaluate_pending(calls: list[dict[str, Any]], hist_dir: str) -> list[dict[str, Any]]:
-    """Evaluate PENDING calls against newer Parquet bars for Edge Report stats."""
+    """Evaluate PENDING BUY and SELL/BEAR calls against latest Parquet close for Edge Report stats."""
     hist = Path(hist_dir)
     for c in calls:
         if str(c.get("status") or "").upper() != "PENDING" or c.get("pnl_pct") is not None:
@@ -37,14 +58,21 @@ def _evaluate_pending(calls: list[dict[str, Any]], hist_dir: str) -> list[dict[s
             df = pd.read_parquet(p)
             df.columns = [col.lower() for col in df.columns]
             last_close = float(df["close"].iloc[-1])
-            is_buy = any(k in str(c.get("direction") or c.get("side") or "").upper() for k in ("BUY", "BULL", "LONG"))
+            side_str = str(c.get("direction") or c.get("bias") or c.get("side") or "").upper()
+            is_buy = any(k in side_str for k in ("BUY", "BULL", "LONG"))
+            is_sell = any(k in side_str for k in ("SELL", "BEAR", "SHORT"))
             if is_buy:
-                if target > 0 and float(df["high"].iloc[-5:].max()) >= target:
-                    c["status"], c["pnl_pct"] = "TARGET_HIT", round(((target - entry) / entry) * 100, 2)
-                elif stop > 0 and float(df["low"].iloc[-5:].min()) <= stop:
-                    c["status"], c["pnl_pct"] = "STOP_HIT", round(((stop - entry) / entry) * 100, 2)
-                else:
-                    c["pnl_pct"] = round(((last_close - entry) / entry) * 100, 2)
+                c["pnl_pct"] = round(((last_close - entry) / entry) * 100, 2)
+                if target > 0 and last_close >= target:
+                    c["status"] = "WIN"
+                elif stop > 0 and last_close <= stop:
+                    c["status"] = "LOSS"
+            elif is_sell:
+                c["pnl_pct"] = round(((entry - last_close) / entry) * 100, 2)
+                if target > 0 and last_close <= target:
+                    c["status"] = "WIN"
+                elif stop > 0 and last_close >= stop:
+                    c["status"] = "LOSS"
         except Exception:
             continue
     return calls
@@ -216,7 +244,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 BridgeHandler._eval_cache = calls
             self._send_json(build_edge_summary(calls))
         elif path == "/api/screener":
-            csvs = sorted(Path("data/historical").glob("top_250_enriched_*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
+            csvs = sorted(
+                list(Path("data/processed").glob("top_250_enriched_*.csv"))
+                + list(Path("data/historical").glob("top_250_analyzed_*.csv"))
+                + list(Path("data/historical").glob("top_250_enriched_*.csv")),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
             if not csvs:
                 csvs = sorted(Path("data/screener_output").glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
             rows: list[dict[str, Any]] = []
@@ -233,7 +267,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send_json({"file": csvs[0].name if csvs else None, "count": len(rows), "rows": rows})
         elif path == "/api/portfolio":
             pfile = Path("user_data/portfolio.json")
-            data = json.loads(pfile.read_text(encoding="utf-8")) if pfile.exists() else {"positions": [], "cash": 0}
+            if not pfile.exists():
+                pfile.parent.mkdir(parents=True, exist_ok=True)
+                pfile.write_text(json.dumps({"positions": [], "cash": 0.0}, indent=2), encoding="utf-8")
+            try:
+                data = json.loads(pfile.read_text(encoding="utf-8"))
+            except Exception:
+                data = {"positions": [], "cash": 0.0}
             self._send_json(data)
         elif path == "/api/capsule":
             rows = getattr(BridgeHandler, "_capsule_cache", [])
@@ -266,9 +306,34 @@ class BridgeHandler(BaseHTTPRequestHandler):
         return  # keep stdout clean
 
 
-def _scan_capsule(hist_dir: str, limit: int) -> list[dict[str, Any]]:
+def _load_capsule_universe(hist_dir: str) -> set[str] | None:
+    """Load symbol universe from latest top_250_enriched_*.csv under data/historical if present."""
+    parent = Path(hist_dir).parent if Path(hist_dir).name == "1d" else Path("data/historical")
+    universe_files = sorted(parent.glob("top_250_enriched_*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not universe_files:
+        return None
+    try:
+        with universe_files[0].open(newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            cols = reader.fieldnames or []
+            sym_col = next((c for c in ("Symbol", "SYMBOL", "TckrSymb") if c in cols), None)
+            if not sym_col:
+                return None
+            syms = {str(r[sym_col]).strip().upper() for r in reader if r.get(sym_col)}
+            return syms or None
+    except Exception:
+        return None
+
+
+def _scan_capsule(hist_dir: str, limit: int | None = None) -> list[dict[str, Any]]:
     rows = []
-    for p in sorted(Path(hist_dir).glob("*.parquet"))[:limit]:
+    files = sorted(Path(hist_dir).glob("*.parquet"))
+    universe = _load_capsule_universe(hist_dir)
+    if universe:
+        files = [p for p in files if p.stem.upper() in universe]
+    if limit is not None:
+        files = files[:limit]
+    for p in files:
         try:
             df = pd.read_parquet(p)
             df.columns = [c.capitalize() for c in df.columns]
@@ -293,11 +358,7 @@ def _scan_capsule(hist_dir: str, limit: int) -> list[dict[str, Any]]:
 
 
 def _warm_capsule_cache(hist_dir: str = "data/historical/1d") -> None:
-    BridgeHandler._capsule_cache = _scan_capsule(hist_dir, 40)
-    threading.Thread(
-        target=lambda: setattr(BridgeHandler, "_capsule_cache", _scan_capsule(hist_dir, 300)),
-        daemon=True,
-    ).start()
+    BridgeHandler._capsule_cache = _scan_capsule(hist_dir)
 
 
 def _warm_all() -> None:
@@ -305,7 +366,10 @@ def _warm_all() -> None:
     BridgeHandler._eval_cache = _evaluate_pending(
         SMCDatabase(db_path=BridgeHandler.db_path).get_calls(), BridgeHandler.hist_dir
     )
-    run_smc_scan()
+    if _smc_already_scanned_today(BridgeHandler.db_path):
+        LOGGER.info("Skipping startup run_smc_scan(): signals.db already scanned today.")
+    else:
+        run_smc_scan(hist_dir=BridgeHandler.hist_dir, db_path=BridgeHandler.db_path)
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8000) -> None:
